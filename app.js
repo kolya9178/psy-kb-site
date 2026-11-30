@@ -53,7 +53,7 @@
   }
 
   function parseHash(input) {
-    const raw = (input !== undefined ? input : location.hash).replace(/^#/, '') || '/chapters'
+    const raw = (input !== undefined ? input : location.hash).replace(/^#/, '') || '/review'
     const [path, qs] = raw.split('?')
     return { seg: path.split('/').filter(Boolean), params: new URLSearchParams(qs || '') }
   }
@@ -76,7 +76,7 @@
   /* ---------- 路由 ---------- */
 
   /* 路由层级：判断「前进 / 返回」，决定过渡方向 */
-  const DEPTH = { chapters: 0, map: 1, pairs: 1, search: 1, sec: 1, kp: 2, pair: 2, graph: 2 }
+  const DEPTH = { review: 0, chapters: 0, map: 1, pairs: 1, search: 1, notes: 1, sec: 1, kp: 2, pair: 2, graph: 2 }
   let prevDepth = 0
   let lastKpId = ''
 
@@ -84,7 +84,7 @@
   function render(input) {
     lastHash = input !== undefined ? input : location.hash
     const { seg } = parseHash(input)
-    const head = seg[0] || 'chapters'
+    const head = seg[0] || 'review'
     const depth = DEPTH[head] ?? 0
     const dir = depth === prevDepth ? 0 : (depth > prevDepth ? 1 : -1)
     prevDepth = depth
@@ -99,13 +99,15 @@
     document.body.classList.toggle('in-chat', head === 'cat')
     if (head !== 'cat') document.body.style.height = ''
 
-    if (head === 'kp') renderKp(decodeURIComponent(seg[1] || ''))
+    if (head === 'review') renderReview()
+    else if (head === 'kp') renderKp(decodeURIComponent(seg[1] || ''))
     else if (head === 'sec') renderSection(Number(seg[1]), Number(seg[2]))
     else if (head === 'search') renderSearch()
     else if (head === 'pairs') renderPairs()
     else if (head === 'pair') renderPair(seg[1] || '', seg[2] || '')
     else if (head === 'graph') renderGraph(seg[1] ? decodeURIComponent(seg[1]) : '')
     else if (head === 'cat') renderCat()
+    else if (head === 'notes') renderNotes()
     else if (head === 'map') renderMap()
     else renderChapters()
 
@@ -132,7 +134,7 @@
       }
       return '#/chapters'
     }
-    if (head === 'sec' || head === 'map') return '#/chapters'
+    if (head === 'sec' || head === 'map' || head === 'notes') return '#/chapters'
     if (head === 'pair') return '#/pairs'
     if (head === 'graph') return lastKpId ? `#/kp/${lastKpId}` : '#/chapters'
     return null
@@ -153,7 +155,7 @@
 
   function renderChapters() {
     setTab('chapters')
-    topSub.textContent = `${D.meta.chapters} 章 · ${D.meta.kps} 个知识点 · ${D.meta.pairs} 对易混`
+    topSub.textContent = `${D.meta.chapters} 章都在这里 · ${D.meta.kps} 个知识点，慢慢看`
     const cards = D.chapters.map((c, i) => {
       const no = i + 1
       const open = state.openCh.has(no)
@@ -238,14 +240,14 @@
     view.innerHTML = `
       <div class="crumb"><a href="#/chapters">章节</a> › 第 ${chNo} 章 ${esc(c.title)}</div>
       <div class="section-title">${esc(s.title)} · ${kps.length} 个知识点</div>
-      <div class="card">${rows || '<div class="empty">这一节没有知识点</div>'}</div>`
+      <div class="card">${rows || '<div class="empty">这一节暂时是空的，去别处翻翻吧</div>'}</div>`
   }
 
   /* ---------- 知识点详情 ---------- */
 
   function renderKp(id) {
     const k = byId.get(id)
-    if (!k) { view.innerHTML = '<div class="empty">找不到这个知识点</div>'; return }
+    if (!k) { view.innerHTML = '<div class="empty">这条没找到呀，换个名字再试试</div>'; return }
     lastKpId = k.id
     setTab('chapters')
     const partners = (k.confusable || []).map(x => byId.get(x)).filter(Boolean)
@@ -259,7 +261,7 @@
       .map(x => `<span class="chip">${esc(x)}</span>`).join('')
     const partnerChips = partners.length
       ? partners.map(p => `<a class="chip" href="#/pair/${[k.id, p.id].sort()[0]}/${[k.id, p.id].sort()[1]}">${esc(p.title)}</a>`).join('')
-      : '<span class="hint">这条没有易混对象（纯描述性知识点）</span>'
+      : '<span class="hint">这条很省心，没有容易混的同伴</span>'
     const btns = []
     if (partners.length) btns.push(`<a class="btn primary" href="#/pair/${[k.id, partners[0].id].sort()[0]}/${[k.id, partners[0].id].sort()[1]}">对照易混</a>`)
     btns.push(`<button class="btn" data-page="${k.id}">第 ${k.page_book} 页原文</button>`)
@@ -290,12 +292,12 @@
     setTab('search')
     const fromUrl = parseHash(lastHash).params.get('q')
     if (fromUrl) state.q = fromUrl
-    topSub.textContent = '搜索 593 个知识点'
+    topSub.textContent = '想找哪一条？说个词就行'
     const opts = D.chapters.map((c, i) => `<option value="${i + 1}">第 ${i + 1} 章 ${esc(c.title)}</option>`).join('')
     view.innerHTML = `
       <div class="searchbar">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-        <input id="q" type="search" placeholder="搜概念、术语、人名…" autocomplete="off" value="${esc(state.q)}">
+        <input id="q" type="search" placeholder="输入概念、术语或人名…" autocomplete="off" value="${esc(state.q)}">
         <button class="clr" id="clr" aria-label="清空">×</button>
       </div>
       <div class="chip-row" style="margin-top:10px">
@@ -324,7 +326,7 @@
     if (!box) return
     const q = state.q.trim()
     if (!q) {
-      box.innerHTML = `<div class="hint">输入关键词，标题、别名、关键词、定义都参与匹配。</div>
+      box.innerHTML = `<div class="hint">打几个字就好，标题、别名、关键词和定义都会一起帮你找。</div>
         <div class="sugg">
           ${['韦伯定律', '组块', '大五人格', '错觉', '依恋', '自我效能感'].map(s => `<button class="chip" data-s="${s}">${s}</button>`).join('')}
         </div>`
@@ -335,10 +337,10 @@
     }
     const hits = L.search(D.kps, q, state.ch)
     if (!hits.length) {
-      box.innerHTML = `<div class="empty">没有命中 <b>${esc(q)}</b>，换个说法试试。</div>`
+      box.innerHTML = `<div class="empty">还没找到 <b>${esc(q)}</b> —— 换个说法试试？</div>`
       return
     }
-    box.innerHTML = `<div class="hint">${hits.length} 条结果${state.ch ? '（限第 ' + state.ch + ' 章）' : ''}</div>
+    box.innerHTML = `<div class="hint">找到 ${hits.length} 条${state.ch ? '（只在第 ' + state.ch + ' 章里找）' : ''}</div>
       <div class="card">${hits.map(({ kp }) => `
         <a class="kp-row" href="#/kp/${kp.id}">
           <div class="k-t">${L.highlight(kp.title, q)}</div>
@@ -351,7 +353,7 @@
 
   function renderPairs() {
     setTab('pairs')
-    topSub.textContent = `${D.meta.pairs} 对易混 · 每对一句话判据`
+    topSub.textContent = `${D.meta.pairs} 对容易混的，每一对都写清了区别`
     const chips = [`<button class="chip${state.pairCh === 0 ? ' on' : ''}" data-ch="0">全部</button>`]
       .concat(D.chapters.map((c, i) => `<button class="chip${state.pairCh === i + 1 ? ' on' : ''}" data-ch="${i + 1}">${i + 1} ${esc(c.title.slice(0, 4))}</button>`))
       .join('')
@@ -359,7 +361,7 @@
       <div class="chip-row">${chips}</div>
       <div class="searchbar" style="margin:10px 0">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-        <input id="pq" type="search" placeholder="按标题过滤，如 恒常、注意" value="${esc(state.pairQ)}" autocomplete="off">
+        <input id="pq" type="search" placeholder="想找哪一对？比如 恒常、注意" value="${esc(state.pairQ)}" autocomplete="off">
       </div>
       <div id="plist"></div>`
     const pq = view.querySelector('#pq')
@@ -381,7 +383,7 @@
       return ca === state.pairCh || cb === state.pairCh
     })
     if (q) list = list.filter(p => (p.a_title + p.b_title + p.distinction).toLowerCase().includes(q))
-    if (!list.length) { box.innerHTML = '<div class="empty">没有符合条件的易混对</div>'; return }
+    if (!list.length) { box.innerHTML = '<div class="empty">这一下没筛出东西，换个词看看</div>'; return }
     box.innerHTML = `<div class="hint">${list.length} 对</div><div class="card">${list.map(p => `
       <a class="pair-row" href="#/pair/${p.a}/${p.b}">
         <div class="p-t">${esc(p.a_title)}<span class="vs">↔</span>${esc(p.b_title)}</div>
@@ -395,7 +397,7 @@
     const key = pairKey(a, b)
     const pair = pairByKey.get(key)
     const ka = byId.get(a), kb = byId.get(b)
-    if (!ka || !kb) { view.innerHTML = '<div class="empty">找不到这对知识点</div>'; return }
+    if (!ka || !kb) { view.innerHTML = '<div class="empty">这对没找到呀，回上一页再挑一个吧</div>'; return }
     const card = (k) => `
       <div class="pair-card">
         <h3><a href="#/kp/${k.id}">${esc(k.title)}</a></h3>
@@ -471,15 +473,15 @@
     setTab('pairs')
     const centerId = byId.has(id) ? id : hubId()
     const center = byId.get(centerId)
-    topSub.textContent = `关系图 · ${center ? center.title : ''}`
+    topSub.textContent = `和它容易混的 · ${center ? center.title : ''}`
     view.innerHTML = `
       <div class="crumb"><a href="#/pairs">易混</a> › 关系图</div>
       <div class="searchbar" style="margin-bottom:10px">
-        <input id="gc" type="search" placeholder="换一个中心：输入知识点名" autocomplete="off">
+        <input id="gc" type="search" placeholder="换一个当中心：输入知识点名" autocomplete="off">
       </div>
       <div id="gsugg"></div>
       <div class="graph-wrap">${graphSvg(centerId)}</div>
-      <div class="hint" style="text-align:center">点节点换中心 · ${(center.confusable || []).length} 个直接易混</div>
+      <div class="hint" style="text-align:center">点一个名字，它就变成中心 · 有 ${(center.confusable || []).length} 个容易混</div>
       <div class="btn-row" style="justify-content:center">
         <a class="btn" href="#/kp/${centerId}">打开「${esc(center.title)}」</a>
       </div>`
@@ -499,17 +501,264 @@
 
   function renderCat() {
     setTab('cat')
-    topSub.textContent = '问猫 · 只答这本书里的内容'
+    topSub.textContent = '问猫 · 只答这本书里的，不瞎编'
     view.classList.add('chat-view')
     if (window.PsyCat) window.PsyCat.render(view)
-    else view.innerHTML = '<div class="empty">问答模块没加载出来。</div>'
+    else view.innerHTML = '<div class="empty">猫有点困，问答模块没加载出来。</div>'
+  }
+
+  /* ---------- 复习要点（Bento 网格 + 折叠题列 + 全屏读卡） ---------- */
+
+  let RV = []        /* 42 题按书内顺序摊平，读卡里可上一题 / 下一题 */
+  let rvIdx = 0
+
+  const rvSheet = document.getElementById('rvSheet')
+  const rvScroll = document.getElementById('rvScroll')
+  const rvCrumb = document.getElementById('rvCrumb')
+  const rvQ = document.getElementById('rvQ')
+  const rvA = document.getElementById('rvA')
+  const rvIdxEl = document.getElementById('rvIdx')
+  const rvBar = document.getElementById('rvBar')
+  const rvPrev = document.getElementById('rvPrev')
+  const rvNext = document.getElementById('rvNext')
+
+  /* 每章一句人话导语：只做界面引导，不进知识点数据，不替代原文 */
+  const RV_LEAD = {
+    1: '先弄明白：这门学科到底在看什么。',
+    2: '心理学是怎么变成科学的，谁先动的手。',
+    3: '所有心理活动，最后都落在这团三斤重的肉上。',
+    4: '世界是怎么被一点点收进来的。',
+    5: '收进来之后，脑子怎么把它拼成一幅画。',
+    6: '你一次能注意几件事，睡着了还算不算清醒。',
+    7: '为什么背了会忘，忘了还能不能捡回来。',
+    8: '人怎么想、怎么判断、怎么在一堆选项里做决定。',
+  }
+
+  function rvBody(title) {
+    return String(title || '').replace(/^第[一二三四五六七八九十百]+章\s*/, '')
+  }
+
+  /* 「书第 4 章（书 123–164 页）」→ { no: 4, range: '123–164 页' } */
+  function rvBook(book) {
+    const s = String(book || '')
+    const no = (s.match(/书第\s*(\d+)\s*章/) || [])[1]
+    const m = s.match(/(\d+)\s*[–—\-~]\s*(\d+)\s*页/)
+    return { no: no ? +no : 0, range: m ? m[1] + '–' + m[2] + ' 页' : '' }
+  }
+
+  /* 答案排版：编号行悬挂缩进，其余按段落 */
+  function rvAnswerHTML(a) {
+    return String(a || '').split('\n').map(s => s.trim()).filter(Boolean).map(s => {
+      const li = /^(\d+[.、)]|[·•\-])\s*/.test(s)
+      return '<p' + (li ? ' class="li"' : '') + '>' + esc(s) + '</p>'
+    }).join('')
+  }
+
+  function renderReview() {
+    setTab('review')
+    const R = D.review
+    if (!R) { view.innerHTML = '<div class="empty">复习数据没找到，刷新一下试试</div>'; return }
+    topSub.textContent = `复习要点 · ${R.meta.chapters} 章 ${R.meta.points} 题，慢慢来`
+
+    RV = []
+    R.chapters.forEach((c, ci) => {
+      (c.points || []).forEach((p, pi) => {
+        RV.push({ ch: ci, i: pi, q: p.q, a: p.a, book: c.book, range: rvBook(c.book).range, title: rvBody(c.title) })
+      })
+    })
+
+    /* 卡面大小跟题数走：首章与 6 题以上的章占两格，其余一格 —— 便当网格的节奏来自内容，不是装饰 */
+    const wide = new Set()
+    R.chapters.forEach((c, ci) => { if (ci === 0 || c.points.length >= 6) wide.add(ci) })
+
+    const cards = R.chapters.map((c, ci) => {
+      const bk = rvBook(c.book)
+      const dots = '<i></i>'.repeat(c.points.length)
+      const sub = (bk.no ? '书第 ' + bk.no + ' 章' : '') + (bk.range ? ' · ' + bk.range : '')
+      const qs = c.points.map((p, pi) => `<button class="rv-q" type="button" data-ch="${ci}" data-i="${pi}">` +
+        `<span class="n">${pi + 1}</span><span class="t">${esc(p.q)}</span></button>`).join('')
+      return `<article class="rv-card${wide.has(ci) ? ' wide' : ''}" data-ch="${ci}">
+        <button class="rv-head" type="button" aria-expanded="false">
+          <span class="rv-no"><span class="num">${String(c.no).padStart(2, '0')}</span><span class="rv-arrow">›</span></span>
+          <span class="rv-t">${esc(rvBody(c.title))}</span>
+          <span class="rv-meta"><span>${esc(sub)}</span><span class="rv-dots" aria-hidden="true">${dots}</span></span>
+        </button>
+        <div class="rv-list" hidden>${RV_LEAD[c.no] ? `<p class="rv-note">${esc(RV_LEAD[c.no])}</p>` : ''}${qs}</div>
+      </article>`
+    }).join('')
+
+    view.innerHTML = `
+      <div class="rv-hero">
+        <p class="rv-hero-t">588 页的书，今天看一章也算数<span>8 章 · 42 题，猫在这儿陪你</span></p>
+        <span class="rv-hero-w" aria-hidden="true"><svg viewBox="0 0 320 200" fill="currentColor"><path d="M144 66c4-22 20-34 36-28-8 16-10 32-10 48L146 74Z"/><path d="M44 118C44 84 72 58 108 58c34 0 62 22 74 46 14-8 26-20 38-30-4 18-10 32-20 42 10 10 18 22 22 40-16-8-30-20-40-32-14 22-40 36-72 36-36 0-66-12-66-42Z"/><circle cx="262" cy="120" r="6"/><circle cx="280" cy="96" r="4"/><circle cx="292" cy="74" r="2.6"/></svg></span>
+      </div>
+      <details class="note-warn">
+        <summary>老师的分章和教材不一样，点一下看对照</summary>
+        <p>${esc(R.meta.mapping_warning)}</p>
+      </details>
+      <div class="rv-lead"><b>${R.meta.chapters} 章 · ${R.meta.points} 题</b><span>想从哪一章开始都行，点一下就好</span></div>
+      <div class="rv-bento">
+        ${cards}
+        <article class="rv-card lucky">
+          <button class="rv-lucky" type="button" id="rvLucky">
+            <span class="rv-lucky-ic" aria-hidden="true"><svg viewBox="0 0 320 200" fill="currentColor"><path d="M144 66c4-22 20-34 36-28-8 16-10 32-10 48L146 74Z"/><path d="M44 118C44 84 72 58 108 58c34 0 62 22 74 46 14-8 26-20 38-30-4 18-10 32-20 42 10 10 18 22 22 40-16-8-30-20-40-32-14 22-40 36-72 36-36 0-66-12-66-42Z"/><circle cx="262" cy="120" r="6"/><circle cx="280" cy="96" r="4"/><circle cx="292" cy="74" r="2.6"/></svg></span>
+            <span class="rv-t">随便抽一题</span>
+            <span class="rv-meta">${R.meta.points} 题随机</span>
+          </button>
+        </article>
+      </div>
+      <div class="rv-foot">
+        <span class="rv-foot-w" aria-hidden="true"><svg viewBox="0 0 320 200" fill="currentColor"><path d="M144 66c4-22 20-34 36-28-8 16-10 32-10 48L146 74Z"/><path d="M44 118C44 84 72 58 108 58c34 0 62 22 74 46 14-8 26-20 38-30-4 18-10 32-20 42 10 10 18 22 22 40-16-8-30-20-40-32-14 22-40 36-72 36-36 0-66-12-66-42Z"/><circle cx="262" cy="120" r="6"/><circle cx="280" cy="96" r="4"/><circle cx="292" cy="74" r="2.6"/></svg></span>
+        <p>看到这儿啦，歇一会儿也行。</p>
+      </div>`
+
+    view.querySelectorAll('.rv-head').forEach(btn => {
+      btn.addEventListener('click', () => toggleRvCard(btn.closest('.rv-card')))
+    })
+    view.querySelectorAll('.rv-q').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ch = +btn.dataset.ch, i = +btn.dataset.i
+        const idx = RV.findIndex(r => r.ch === ch && r.i === i)
+        if (idx >= 0) openFocus(idx)
+      })
+    })
+    const lucky = view.querySelector('#rvLucky')
+    if (lucky) lucky.addEventListener('click', () => {
+      openFocus(Math.floor(Math.random() * RV.length))
+    })
+  }
+
+  /* 折叠：max-height 过渡；动画收尾后放开高度，内部内容变高也不会被裁 */
+  function toggleRvCard(card) {
+    const list = card.querySelector('.rv-list')
+    const head = card.querySelector('.rv-head')
+    if (!list || !head) return
+    const open = !card.classList.contains('open')
+    card.classList.toggle('open', open)
+    head.setAttribute('aria-expanded', open ? 'true' : 'false')
+    if (open) {
+      list.hidden = false
+      list.style.maxHeight = '0px'
+      void list.offsetHeight
+      list.style.maxHeight = list.scrollHeight + 'px'
+      setTimeout(() => {
+        if (card.classList.contains('open')) list.style.maxHeight = 'none'
+      }, 320)
+    } else {
+      list.style.maxHeight = list.scrollHeight + 'px'
+      void list.offsetHeight
+      list.style.maxHeight = '0px'
+      setTimeout(() => {
+        if (!card.classList.contains('open')) { list.hidden = true; list.style.maxHeight = '' }
+      }, 320)
+    }
+  }
+
+  /* ---------- 读卡 ---------- */
+
+  function openFocus(idx) {
+    if (!RV.length) return
+    rvIdx = Math.max(0, Math.min(RV.length - 1, idx))
+    paintFocus(0)
+    rvSheet.hidden = false
+    document.body.style.overflow = 'hidden'
+  }
+
+  function paintFocus(dir) {
+    const it = RV[rvIdx]
+    if (!it) return
+    rvCrumb.textContent = it.title + (it.range ? ' · 书 ' + it.range : '')
+    rvQ.textContent = it.q
+    rvA.innerHTML = rvAnswerHTML(it.a)
+    rvIdxEl.textContent = (rvIdx + 1) + ' / ' + RV.length
+    rvBar.style.width = ((rvIdx + 1) / RV.length * 100).toFixed(3) + '%'
+    rvPrev.disabled = rvIdx === 0
+    rvNext.disabled = rvIdx === RV.length - 1
+    /* 动效只说明「翻到了哪一边」，不做装饰 */
+    rvScroll.classList.remove('in-up', 'in-down')
+    void rvScroll.offsetWidth
+    if (dir > 0) rvScroll.classList.add('in-up')
+    else if (dir < 0) rvScroll.classList.add('in-down')
+    rvScroll.scrollTop = 0
+  }
+
+  function stepFocus(d) {
+    const next = rvIdx + d
+    if (next < 0 || next >= RV.length) return
+    rvIdx = next
+    paintFocus(d)
+  }
+
+  function closeFocus() {
+    rvSheet.hidden = true
+    document.body.style.overflow = ''
+  }
+
+  rvPrev.addEventListener('click', () => stepFocus(-1))
+  rvNext.addEventListener('click', () => stepFocus(1))
+  rvSheet.addEventListener('click', e => { if (e.target.closest('[data-rv-close]')) closeFocus() })
+
+  document.addEventListener('keydown', e => {
+    if (rvSheet.hidden) return
+    if (e.key === 'Escape') closeFocus()
+    else if (e.key === 'ArrowRight') stepFocus(1)
+    else if (e.key === 'ArrowLeft') stepFocus(-1)
+  })
+
+  /* 左右滑翻题：只在横向位移明显时生效，不抢纵向滚动 */
+  let rvTx = 0, rvTy = 0
+  rvSheet.addEventListener('touchstart', e => {
+    const t = e.touches[0]
+    if (t) { rvTx = t.clientX; rvTy = t.clientY }
+  }, { passive: true })
+  rvSheet.addEventListener('touchend', e => {
+    const t = e.changedTouches[0]
+    if (!t) return
+    const dx = t.clientX - rvTx, dy = t.clientY - rvTy
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6) stepFocus(dx < 0 ? 1 : -1)
+  }, { passive: true })
+
+  /* ---------- 笔记（老师考核要点） ---------- */
+
+  function renderNotes() {
+    setTab('notes')
+    const N = D.notes
+    if (!N) { view.innerHTML = '<div class="empty">笔记数据没找到，刷新一下试试</div>'; return }
+    const total = N.chapters.reduce((a, c) => a + c.points.length, 0)
+    topSub.textContent = `考核要点 · ${N.chapters.length} 章 ${total} 条，一条条过`
+
+    const blocks = N.chapters.map(ch => {
+      const rows = ch.points.map((p, i) => {
+        const chips = (p.kps || []).map(id => {
+          const k = byId.get(id)
+          return k ? `<a class="chip" href="#/kp/${id}">${esc(k.title)}</a>` : ''
+        }).join('')
+        return `<div class="note-item">
+          <div class="n-q"><span class="n-no">${i + 1}</span>${esc(p.q)}${p.type ? `<span class="n-type">${esc(p.type)}</span>` : ''}</div>
+          <div class="n-kv">${chips || '<span class="n-miss">书中未单独收录，见下方页码</span>'}</div>
+          ${p.note ? `<div class="n-note">${esc(p.note)}</div>` : ''}
+        </div>`
+      }).join('')
+      return `<section class="card note-card">
+        <div class="note-head">
+          <b>${esc(ch.title)}</b>
+          <span>${esc(ch.book)}</span>
+        </div>
+        ${rows}
+      </section>`
+    }).join('')
+
+    view.innerHTML = `
+      <div class="note-warn">${esc(N.meta.mapping_warning)}</div>
+      ${blocks}
+      <div class="hint">${esc(N.meta.coverage)}</div>`
   }
 
   /* ---------- 结构树 ---------- */
 
   function renderMap() {
     setTab('map')
-    topSub.textContent = '全书结构 · 14 章 58 节'
+    topSub.textContent = '全书结构 · 14 章 58 节，一眼看清'
     const blocks = D.chapters.map((c, i) => {
       const no = i + 1
       const subs = (c.sections || []).map((s, j) => {
@@ -527,8 +776,8 @@
     }).join('')
     view.innerHTML = `
       <div class="btn-row" style="margin:0 0 10px">
-        <button class="btn" id="allOpen">全部展开</button>
-        <button class="btn" id="allClose">全部收起</button>
+        <button class="btn" id="allOpen">全都打开</button>
+        <button class="btn" id="allClose">都收起来</button>
       </div>
       ${blocks}`
     view.querySelector('#allOpen').addEventListener('click', () => view.querySelectorAll('details').forEach(d => { d.open = true }))
@@ -545,7 +794,7 @@
       const r = L.highlightInPage(text, k.quote)
       sheetBody.innerHTML = r.html
     } else {
-      sheetBody.innerHTML = '<p class="hint">这一页的文本没有打包进来。</p>'
+      sheetBody.innerHTML = '<p class="hint">这一页的原文没装进来，先看别的吧</p>'
     }
     sheet.hidden = false
     document.body.style.overflow = 'hidden'

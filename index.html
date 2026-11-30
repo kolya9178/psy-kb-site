@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fafafa">
-<title>普通心理学（第六版）· 资料库</title>
-<link rel="stylesheet" href="styles.css?v=6d263aec">
+<title>普通心理学（第六版）· 慢慢读</title>
+<link rel="stylesheet" href="styles.css?v=2d4e1699">
 <link rel="stylesheet" href="feedback.css?v=23c34420">
 </head>
 <body>
@@ -14,38 +14,53 @@
     <button class="back" id="backBtn" type="button" hidden aria-label="返回">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
     </button>
+    <span class="brand-whale" aria-hidden="true">
+      <svg viewBox="0 0 320 200" fill="currentColor"><path d="M144 66c4-22 20-34 36-28-8 16-10 32-10 48L146 74Z"/><path d="M44 118C44 84 72 58 108 58c34 0 62 22 74 46 14-8 26-20 38-30-4 18-10 32-20 42 10 10 18 22 22 40-16-8-30-20-40-32-14 22-40 36-72 36-36 0-66-12-66-42Z"/><circle cx="262" cy="120" r="6"/><circle cx="280" cy="96" r="4"/><circle cx="292" cy="74" r="2.6"/></svg>
+    </span>
     <div class="brand">普通心理学 <span>第六版</span></div>
   </div>
-  <div class="sub" id="topSub">资料库 · 593 个知识点</div>
+  <div class="sub" id="topSub">慢慢翻，不着急 · 593 个知识点</div>
 </header>
 
 <main id="view" class="view" aria-live="polite"></main>
+
 <noscript>
   <p style="padding:16px;color:#6b7280">这个页面需要 JavaScript 才能渲染 593 个知识点。请用浏览器直接打开 index.html，或在目录里运行 <code>python3 -m http.server</code> 后访问。</p>
 </noscript>
 
 <nav class="tabbar" id="tabbar" aria-label="主导航">
-  <a href="#/chapters" data-tab="chapters">
+  <a href="#/review" data-tab="review">
     <span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15.5H6.5A2.5 2.5 0 0 0 4 21V5.5Z"/><path d="M8.5 3v15.5"/></svg></span>
-    章节
-  </a>
-  <a href="#/search" data-tab="search">
-    <span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
-    搜索
+    复习要点
   </a>
   <a href="#/cat" data-tab="cat">
     <span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5 5.2 4l4 2.6a8 8 0 0 1 5.6 0L18.8 4 20 9.5a7 7 0 1 1-16 0Z"/><path d="M9.5 13h.01M14.5 13h.01"/></svg></span>
     问猫
-  </a>
-  <a href="#/pairs" data-tab="pairs">
-    <span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/></svg></span>
-    易混
   </a>
   <a href="#/map" data-tab="map">
     <span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="5" r="2.2"/><circle cx="5.5" cy="18" r="2.2"/><circle cx="18.5" cy="18" r="2.2"/><path d="M12 7.2v4.3m0 0-5 4.6m5-4.6 5 4.6"/></svg></span>
     结构
   </a>
 </nav>
+
+<div id="rvSheet" class="rv-sheet" hidden>
+  <section class="rv-focus" role="dialog" aria-modal="true" aria-labelledby="rvQ">
+    <div class="rv-top">
+      <button class="rv-x" type="button" data-rv-close aria-label="关闭">×</button>
+      <div class="rv-track"><i id="rvBar"></i></div>
+      <span class="rv-idx" id="rvIdx"></span>
+    </div>
+    <div class="rv-scroll" id="rvScroll">
+      <div class="rv-crumb" id="rvCrumb"></div>
+      <h2 class="rv-qtitle" id="rvQ"></h2>
+      <div class="rv-a" id="rvA"></div>
+    </div>
+    <div class="rv-nav">
+      <button class="rv-na" type="button" id="rvPrev">上一题</button>
+      <button class="rv-na primary" type="button" id="rvNext">下一题</button>
+    </div>
+  </section>
+</div>
 
 <div id="sheet" class="sheet" hidden>
   <div class="mask" data-close></div>
@@ -57,11 +72,11 @@
   </div>
 </div>
 
-<script src="data.js?v=694b8b2a"></script>
+<script src="data.js?v=2b3a6e84"></script>
 <script src="pages.js?v=b4e4921e"></script>
 <script src="lib.js?v=637b0a79"></script>
-<script src="cat.js?v=4e90117c"></script>
-<script src="app.js?v=0f271733"></script>
+<script src="cat.js?v=598b77dc"></script>
+<script src="app.js?v=155c6e61"></script>
 <script src="feedback.js?v=1e379826" defer></script>
 </body>
 </html>
