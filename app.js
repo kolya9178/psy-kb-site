@@ -48,9 +48,60 @@
     return `<a class="${cls || 'chip'}" href="#/pair/${x}/${y}">对比</a>`
   }
 
-  function setTab(name) {
-    tabbar.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.tab === name))
+  /* ---------- 底部 tab 下划线 ---------- */
+  const tabInd = document.getElementById('tabInd')
+  let indTimer = 0
+  let indLeft = 0
+  let indWidth = 0
+
+  function paintInd(left, width) {
+    indLeft = left
+    indWidth = width
+    tabInd.style.transform = `translateX(${left}px)`
+    tabInd.style.width = width + 'px'
   }
+
+  /* 先拉长到盖住「旧位置 → 新位置」的整段，再收缩到新文字宽度 */
+  function moveTabInd(a, animate) {
+    if (!tabInd || !a) return
+    const label = a.querySelector('.tl') || a
+    const tr = tabbar.getBoundingClientRect()
+    const lr = label.getBoundingClientRect()
+    const toLeft = lr.left - tr.left
+    const toW = lr.width
+    if (!toW) return
+    tabInd.style.opacity = '1'
+    clearTimeout(indTimer)
+    if (!animate || !indWidth) {      /* 首次出现：直接落位，不做拉伸 */
+      tabInd.classList.remove('stretch')
+      paintInd(toLeft, toW)
+      return
+    }
+    const spanL = Math.min(indLeft, toLeft)
+    const spanR = Math.max(indLeft + indWidth, toLeft + toW)
+    tabInd.classList.add('stretch')   /* 拉长这一段更快 */
+    paintInd(spanL, spanR - spanL)
+    indTimer = setTimeout(() => {
+      tabInd.classList.remove('stretch')
+      paintInd(toLeft, toW)
+    }, 140)
+  }
+
+  function setTab(name) {
+    let on = null
+    tabbar.querySelectorAll('a').forEach(a => {
+      const hit = a.dataset.tab === name
+      a.classList.toggle('on', hit)
+      if (hit) on = a
+    })
+    if (on) moveTabInd(on, true)
+    else if (tabInd) tabInd.style.opacity = '0'
+  }
+
+  window.addEventListener('resize', () => {
+    const on = tabbar.querySelector('a.on')
+    if (on) moveTabInd(on, false)
+  })
 
   function parseHash(input) {
     const raw = (input !== undefined ? input : location.hash).replace(/^#/, '') || '/review'
@@ -81,7 +132,45 @@
   let lastKpId = ''
 
   let lastHash = ''
+  let lastHead = ''
+
+  const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+
+  /* 页面切换：旧页留在上面淡出，新页在下面淡入，交叉进行 */
+  let ghostTimer = 0
   function render(input) {
+    const head = parseHash(input).seg[0] || 'review'
+    /* 进/出问猫会改 body 布局，残影层对不齐，这两次直接切 */
+    const canFade = !reduceMotion() && head !== 'cat' && lastHead !== 'cat' && !!view.firstChild
+    lastHead = head
+    if (!canFade) { renderNow(input); return }
+    crossFade(() => renderNow(input))
+  }
+
+  function crossFade(doRender) {
+    const bar = document.querySelector('.topbar')
+    const barH = bar ? bar.getBoundingClientRect().height : 0
+    const ghost = document.createElement('div')
+    ghost.className = 'view-ghost'
+    ghost.style.top = barH + 'px'
+    ghost.style.height = Math.max(0, window.innerHeight - barH) + 'px'
+    const copy = view.cloneNode(true)
+    copy.removeAttribute('id')
+    copy.className = 'view view-ghost-body'
+    copy.style.marginTop = (-window.scrollY) + 'px'
+    ghost.appendChild(copy)
+    document.body.appendChild(ghost)
+
+    doRender()
+    try { window.scrollTo(0, 0) } catch (e) {}
+
+    /* 下一帧再起过渡，保证起始透明度被浏览器认到 */
+    requestAnimationFrame(() => { ghost.classList.add('fade-out') })
+    clearTimeout(ghostTimer)
+    ghostTimer = setTimeout(() => { if (ghost.parentNode) ghost.parentNode.removeChild(ghost) }, 280)
+  }
+
+  function renderNow(input) {
     lastHash = input !== undefined ? input : location.hash
     const { seg } = parseHash(input)
     const head = seg[0] || 'review'
@@ -97,6 +186,7 @@
     } catch (e) {}
     view.className = 'view'
     document.body.classList.toggle('in-chat', head === 'cat')
+    document.body.classList.toggle('no-topbar', head === 'review')
     if (head !== 'cat') document.body.style.height = ''
 
     if (head === 'review') renderReview()
@@ -572,16 +662,14 @@
     R.chapters.forEach((c, ci) => { if (ci === 0 || c.points.length >= 6) wide.add(ci) })
 
     const cards = R.chapters.map((c, ci) => {
-      const bk = rvBook(c.book)
       const dots = '<i></i>'.repeat(c.points.length)
-      const sub = (bk.no ? '书第 ' + bk.no + ' 章' : '') + (bk.range ? ' · ' + bk.range : '')
       const qs = c.points.map((p, pi) => `<button class="rv-q" type="button" data-ch="${ci}" data-i="${pi}">` +
         `<span class="n">${pi + 1}</span><span class="t">${esc(p.q)}</span></button>`).join('')
       return `<article class="rv-card${wide.has(ci) ? ' wide' : ''}" data-ch="${ci}">
         <button class="rv-head" type="button" aria-expanded="false">
           <span class="rv-no"><span class="num">${String(c.no).padStart(2, '0')}</span><span class="rv-arrow">›</span></span>
           <span class="rv-t">${esc(rvBody(c.title))}</span>
-          <span class="rv-meta"><span>${esc(sub)}</span><span class="rv-dots" aria-hidden="true">${dots}</span></span>
+          <span class="rv-meta"><span class="rv-dots" aria-hidden="true">${dots}</span></span>
         </button>
         <div class="rv-list" hidden>${RV_LEAD[c.no] ? `<p class="rv-note">${esc(RV_LEAD[c.no])}</p>` : ''}${qs}</div>
       </article>`
@@ -589,26 +677,25 @@
 
     view.innerHTML = `
       <div class="rv-hero">
-        <p class="rv-hero-t">588 页的书，今天看一章也算数<span>8 章 · 42 题，猫在这儿陪你</span></p>
-        <span class="rv-hero-w" aria-hidden="true"><svg viewBox="0 0 320 200" fill="currentColor"><path d="M144 66c4-22 20-34 36-28-8 16-10 32-10 48L146 74Z"/><path d="M44 118C44 84 72 58 108 58c34 0 62 22 74 46 14-8 26-20 38-30-4 18-10 32-20 42 10 10 18 22 22 40-16-8-30-20-40-32-14 22-40 36-72 36-36 0-66-12-66-42Z"/><circle cx="262" cy="120" r="6"/><circle cx="280" cy="96" r="4"/><circle cx="292" cy="74" r="2.6"/></svg></span>
+        <p class="rv-hero-t">今天看一章也算数<span>猫在这儿陪你</span></p>
+        <span class="rv-hero-w" aria-hidden="true"><svg viewBox="0 0 1000 434"><g transform="translate(0,434) scale(0.1,-0.1)" fill="currentColor" stroke="none"><path d="M2582 4213 c-22 -16 -91 -76 -152 -136 -62 -59 -117 -104 -122 -101 -7 4 -8 2 -4 -4 4 -6 -42 -63 -107 -134 -63 -68 -141 -154 -174 -192 l-60 -70 -194 2 c-157 2 -219 -1 -329 -19 -169 -26 -176 -27 -173 -12 2 7 -3 10 -10 8 -16 -7 -109 74 -101 87 4 7 2 8 -4 4 -7 -4 -37 12 -69 37 -54 41 -230 160 -350 237 -29 18 -50 37 -46 43 3 6 1 7 -5 3 -7 -4 -31 4 -55 18 -81 48 -146 23 -162 -61 -3 -20 -5 -219 -4 -444 2 -367 1 -410 -14 -431 -180 -250 -265 -516 -254 -798 8 -204 47 -332 152 -495 90 -140 199 -236 368 -325 89 -46 95 -60 28 -60 -84 0 -268 -30 -355 -57 -95 -30 -149 -59 -195 -107 -19 -19 -39 -32 -44 -29 -6 3 -7 1 -4 -4 4 -6 -5 -37 -20 -69 -39 -85 -39 -204 0 -285 34 -70 109 -142 185 -177 l57 -27 2498 -3 2497 -2 63 40 c75 47 153 83 222 100 40 11 314 14 1315 16 857 2 1291 7 1344 15 464 64 795 430 823 906 6 105 7 111 25 100 10 -7 16 -17 14 -23 -2 -6 3 -11 12 -10 23 2 77 -83 98 -152 72 -246 -27 -523 -251 -705 -74 -60 -254 -149 -355 -176 -208 -56 -139 -53 -1570 -61 -989 -5 -1339 -10 -1380 -20 -171 -38 -264 -140 -265 -290 0 -117 63 -211 163 -244 79 -27 2644 -29 2857 -3 555 68 970 275 1223 613 253 338 296 870 100 1259 -131 261 -384 502 -659 629 -66 31 -77 40 -102 86 -15 28 -24 56 -21 63 4 7 4 9 0 5 -4 -3 -33 31 -64 77 -295 435 -836 789 -1512 991 -651 194 -1443 202 -2140 22 -214 -55 -483 -150 -675 -238 -249 -115 -490 -212 -527 -214 -14 0 -24 -4 -22 -8 5 -7 -105 -43 -223 -73 -131 -33 -332 -66 -470 -77 -189 -15 -176 -24 -269 203 -39 96 -83 201 -98 234 -15 33 -37 83 -49 110 -84 191 -188 384 -226 418 -52 47 -99 50 -159 10z"/></g></svg></span>
       </div>
       <details class="note-warn">
         <summary>老师的分章和教材不一样，点一下看对照</summary>
         <p>${esc(R.meta.mapping_warning)}</p>
       </details>
-      <div class="rv-lead"><b>${R.meta.chapters} 章 · ${R.meta.points} 题</b><span>想从哪一章开始都行，点一下就好</span></div>
+      <div class="rv-lead"><b>${R.meta.chapters} 章内容</b><span>想从哪一章开始都行，点一下就好</span></div>
       <div class="rv-bento">
         ${cards}
         <article class="rv-card lucky">
           <button class="rv-lucky" type="button" id="rvLucky">
-            <span class="rv-lucky-ic" aria-hidden="true"><svg viewBox="0 0 320 200" fill="currentColor"><path d="M144 66c4-22 20-34 36-28-8 16-10 32-10 48L146 74Z"/><path d="M44 118C44 84 72 58 108 58c34 0 62 22 74 46 14-8 26-20 38-30-4 18-10 32-20 42 10 10 18 22 22 40-16-8-30-20-40-32-14 22-40 36-72 36-36 0-66-12-66-42Z"/><circle cx="262" cy="120" r="6"/><circle cx="280" cy="96" r="4"/><circle cx="292" cy="74" r="2.6"/></svg></span>
             <span class="rv-t">随便抽一题</span>
             <span class="rv-meta">${R.meta.points} 题随机</span>
           </button>
         </article>
       </div>
       <div class="rv-foot">
-        <span class="rv-foot-w" aria-hidden="true"><svg viewBox="0 0 320 200" fill="currentColor"><path d="M144 66c4-22 20-34 36-28-8 16-10 32-10 48L146 74Z"/><path d="M44 118C44 84 72 58 108 58c34 0 62 22 74 46 14-8 26-20 38-30-4 18-10 32-20 42 10 10 18 22 22 40-16-8-30-20-40-32-14 22-40 36-72 36-36 0-66-12-66-42Z"/><circle cx="262" cy="120" r="6"/><circle cx="280" cy="96" r="4"/><circle cx="292" cy="74" r="2.6"/></svg></span>
+        <span class="rv-foot-w" aria-hidden="true"><svg viewBox="0 0 1000 434"><g transform="translate(0,434) scale(0.1,-0.1)" fill="currentColor" stroke="none"><path d="M2582 4213 c-22 -16 -91 -76 -152 -136 -62 -59 -117 -104 -122 -101 -7 4 -8 2 -4 -4 4 -6 -42 -63 -107 -134 -63 -68 -141 -154 -174 -192 l-60 -70 -194 2 c-157 2 -219 -1 -329 -19 -169 -26 -176 -27 -173 -12 2 7 -3 10 -10 8 -16 -7 -109 74 -101 87 4 7 2 8 -4 4 -7 -4 -37 12 -69 37 -54 41 -230 160 -350 237 -29 18 -50 37 -46 43 3 6 1 7 -5 3 -7 -4 -31 4 -55 18 -81 48 -146 23 -162 -61 -3 -20 -5 -219 -4 -444 2 -367 1 -410 -14 -431 -180 -250 -265 -516 -254 -798 8 -204 47 -332 152 -495 90 -140 199 -236 368 -325 89 -46 95 -60 28 -60 -84 0 -268 -30 -355 -57 -95 -30 -149 -59 -195 -107 -19 -19 -39 -32 -44 -29 -6 3 -7 1 -4 -4 4 -6 -5 -37 -20 -69 -39 -85 -39 -204 0 -285 34 -70 109 -142 185 -177 l57 -27 2498 -3 2497 -2 63 40 c75 47 153 83 222 100 40 11 314 14 1315 16 857 2 1291 7 1344 15 464 64 795 430 823 906 6 105 7 111 25 100 10 -7 16 -17 14 -23 -2 -6 3 -11 12 -10 23 2 77 -83 98 -152 72 -246 -27 -523 -251 -705 -74 -60 -254 -149 -355 -176 -208 -56 -139 -53 -1570 -61 -989 -5 -1339 -10 -1380 -20 -171 -38 -264 -140 -265 -290 0 -117 63 -211 163 -244 79 -27 2644 -29 2857 -3 555 68 970 275 1223 613 253 338 296 870 100 1259 -131 261 -384 502 -659 629 -66 31 -77 40 -102 86 -15 28 -24 56 -21 63 4 7 4 9 0 5 -4 -3 -33 31 -64 77 -295 435 -836 789 -1512 991 -651 194 -1443 202 -2140 22 -214 -55 -483 -150 -675 -238 -249 -115 -490 -212 -527 -214 -14 0 -24 -4 -22 -8 5 -7 -105 -43 -223 -73 -131 -33 -332 -66 -470 -77 -189 -15 -176 -24 -269 203 -39 96 -83 201 -98 234 -15 33 -37 83 -49 110 -84 191 -188 384 -226 418 -52 47 -99 50 -159 10z"/></g></svg></span>
         <p>看到这儿啦，歇一会儿也行。</p>
       </div>`
 
